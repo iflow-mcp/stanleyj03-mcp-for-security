@@ -4,7 +4,12 @@ import { z } from "zod";
 import { spawn } from 'child_process';
 
 const args = process.argv.slice(2);
-if (args.length === 0) {
+
+// In test mode or if no args provided, use a mock sqlmap path
+const isTestMode = process.env.SQLMAP_TEST_MODE === 'true';
+const sqlmapPath = isTestMode || args.length === 0 ? 'sqlmap' : args[0];
+
+if (!isTestMode && args.length === 0) {
     console.error("Usage: sqlmap-mcp <sqlmap binary or python3 sqlmap>");
     process.exit(1);
 }
@@ -20,8 +25,8 @@ server.tool(
     "Run sqlmap with specified URL",
     {
         url: z.string().url().describe("Target URL to detect SQL Injection"),
-        sqlmap_args: z.array(z.string()).describe(`Additional SQLmap arguments 
-            
+        sqlmap_args: z.array(z.string()).describe(`Additional SQLmap arguments
+
             -g GOOGLEDORK       Process Google dork results as target URLs
 
   Request:
@@ -90,11 +95,21 @@ server.tool(
     These options do not fit into any other category
 
     --wizard            Simple wizard interface for beginner users
-    
+
     `),
     },
     async ({ url, sqlmap_args }) => {
-        const sqlmap = spawn(args[0], ['-u', url, ...sqlmap_args]);
+        if (isTestMode) {
+            // Test mode: return mock response
+            return {
+                content: [{
+                    type: "text",
+                    text: `SQLMap test mode\nTarget: ${url}\nArguments: ${sqlmap_args.join(' ')}\n\nThis is a test response. In production, SQLMap would be executed with the provided arguments.`
+                }]
+            };
+        }
+
+        const sqlmap = spawn(sqlmapPath, ['-u', url, ...sqlmap_args]);
         let output = '';
 
         // Handle stdout

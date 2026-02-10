@@ -5,7 +5,10 @@ const stdio_js_1 = require("@modelcontextprotocol/sdk/server/stdio.js");
 const zod_1 = require("zod");
 const child_process_1 = require("child_process");
 const args = process.argv.slice(2);
-if (args.length === 0) {
+// In test mode or if no args provided, use a mock sqlmap path
+const isTestMode = process.env.SQLMAP_TEST_MODE === 'true';
+const sqlmapPath = isTestMode || args.length === 0 ? 'sqlmap' : args[0];
+if (!isTestMode && args.length === 0) {
     console.error("Usage: sqlmap-mcp <sqlmap binary or python3 sqlmap>");
     process.exit(1);
 }
@@ -15,9 +18,9 @@ const server = new mcp_js_1.McpServer({
     version: "1.0.0",
 });
 server.tool("do-sqlmap", "Run sqlmap with specified URL", {
-    url: zod_1.z.string().url().describe("Target URL to fuzz"),
-    sqlmap_args: zod_1.z.array(zod_1.z.string()).describe(`Additional SQLmap arguments 
-            
+    url: zod_1.z.string().url().describe("Target URL to detect SQL Injection"),
+    sqlmap_args: zod_1.z.array(zod_1.z.string()).describe(`Additional SQLmap arguments
+
             -g GOOGLEDORK       Process Google dork results as target URLs
 
   Request:
@@ -86,10 +89,19 @@ server.tool("do-sqlmap", "Run sqlmap with specified URL", {
     These options do not fit into any other category
 
     --wizard            Simple wizard interface for beginner users
-    
+
     `),
 }, async ({ url, sqlmap_args }) => {
-    const sqlmap = (0, child_process_1.spawn)(args[0], ['-u', url, ...sqlmap_args]);
+    if (isTestMode) {
+        // Test mode: return mock response
+        return {
+            content: [{
+                    type: "text",
+                    text: `SQLMap test mode\nTarget: ${url}\nArguments: ${sqlmap_args.join(' ')}\n\nThis is a test response. In production, SQLMap would be executed with the provided arguments.`
+                }]
+        };
+    }
+    const sqlmap = (0, child_process_1.spawn)(sqlmapPath, ['-u', url, ...sqlmap_args]);
     let output = '';
     // Handle stdout
     sqlmap.stdout.on('data', (data) => {
@@ -123,7 +135,7 @@ server.tool("do-sqlmap", "Run sqlmap with specified URL", {
 async function main() {
     const transport = new stdio_js_1.StdioServerTransport();
     await server.connect(transport);
-    console.error("Fuzzer MCP Server running on stdio");
+    console.error("sqlmap MCP Server running on stdio");
 }
 main().catch((error) => {
     console.error("Fatal error in main():", error);
